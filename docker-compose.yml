@@ -17,5 +17,20 @@ services:
       timeout: 5s
       retries: 10
 
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agent_kanban_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://kanban:kanban_local@postgres:5432/agent_kanban
+      KANBAN_API_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+
 volumes:
   kanban_pgdata:

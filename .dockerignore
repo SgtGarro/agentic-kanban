@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+build
+dist
+.git
+.gitignore
+.env
+.env*.local
+*.log
+*.tsbuildinfo
+next-env.d.ts
+docs
+README.md
+tests

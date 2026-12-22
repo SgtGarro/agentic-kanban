@@ -15,12 +15,24 @@ Plataforma Kanban local sin autenticación construida con **Next.js (React + Typ
 
 ## Inicio Rápido
 
+### Opción A: Levantar Todo con Docker Compose (PostgreSQL + App Web/Backend)
+
+Levanta tanto PostgreSQL (`5432`) como la App Web Next.js + API + SSE (`3000`), sincronizando automáticamente el esquema Drizzle al iniciar:
+
+```powershell
+docker compose up -d --build
+```
+
+Abre **`http://localhost:3000`** en tu navegador. *(Nota: Para conectar el servidor MCP por `stdio` desde tu IDE/CLI local hacia la app en Docker, ejecuta `pnpm install` una vez en tu máquina para tener `tsx` disponible).*
+
+### Opción B: Modo Desarrollo Local (PostgreSQL en Docker + Hot Reload)
+
 ```powershell
 # 1. Instalar dependencias y (opcional) crear .env desde la plantilla
 pnpm install
 Copy-Item .env.example .env
 
-# 2. Levantar PostgreSQL 16 en Docker
+# 2. Levantar solo PostgreSQL 16 en Docker
 pnpm db:up
 
 # 3. Sincronizar esquema Drizzle

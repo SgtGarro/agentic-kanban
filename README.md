@@ -15,12 +15,24 @@ Local, zero-auth Kanban control center built with **Next.js (React + TypeScript)
 
 ## Quick Start
 
+### Option A: Run Full Stack with Docker Compose (PostgreSQL + Web App)
+
+Starts both PostgreSQL (`5432`) and the Next.js Web UI + API + SSE server (`3000`), automatically pushing the Drizzle schema on boot:
+
+```bash
+docker compose up -d --build
+```
+
+Open **`http://localhost:3000`** in your browser. *(Note: To run the local `stdio` MCP server from your host IDE/CLI against the Dockerized web app, run `pnpm install` once on the host so `tsx` and `@modelcontextprotocol/sdk` are available).*
+
+### Option B: Local Development Mode (PostgreSQL in Docker + Hot Reload)
+
 ```bash
 # 1. Install dependencies and (optionally) copy .env template
 pnpm install
 cp .env.example .env   # PowerShell: Copy-Item .env.example .env
 
-# 2. Start PostgreSQL 16 in Docker
+# 2. Start only PostgreSQL 16 in Docker
 pnpm db:up
 
 # 3. Push Drizzle schema to PostgreSQL
