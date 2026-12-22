@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "agent-kanban": {
+      "command": "npx",
+      "args": ["tsx", "mcp/server.ts"],
+      "env": {
+        "KANBAN_API_URL": "http://localhost:3000"
+      }
+    }
+  }
+}
