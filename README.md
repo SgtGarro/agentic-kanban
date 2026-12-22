@@ -1,61 +1,63 @@
-# Agentic Kanban — Centro de Control Local Humano + Multi-Agente (MCP)
+# Agentic Kanban — Local Human + Multi-Agent Control Center (MCP)
 
-Plataforma Kanban local sin autenticación construida con **Next.js (React + TypeScript)**, **Backend con Pipeline de Middlewares**, **PostgreSQL 16 (Drizzle ORM)** y **Servidor MCP (`@modelcontextprotocol/sdk`)** para coordinar múltiples agentes de IA en paralelo mientras supervisas e intervienes en tiempo real.
+> 🇪🇸 **Documentación en Español:** [docs/readme-es.md](./docs/readme-es.md)
 
----
-
-## Requisitos
-
-- **Node.js** 20+ y **pnpm**
-- **Docker Desktop** (para PostgreSQL 16 en `localhost:5432`)
+Local, zero-auth Kanban control center built with **Next.js (React + TypeScript)**, a **Middleware-Driven Backend**, **PostgreSQL 16 (Drizzle ORM)**, and an **MCP Server (`@modelcontextprotocol/sdk`)** designed to coordinate multiple AI coding agents in parallel while giving human developers real-time visibility and intervention controls.
 
 ---
 
-## Inicio Rápido
+## Requirements
 
-```powershell
-# 1. Instalar dependencias y (opcional) crear .env desde la plantilla
+- **Node.js** 20+ and **pnpm**
+- **Docker Desktop** (for PostgreSQL 16 on `localhost:5432`)
+
+---
+
+## Quick Start
+
+```bash
+# 1. Install dependencies and (optionally) copy .env template
 pnpm install
-Copy-Item .env.example .env
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
 
-# 2. Levantar PostgreSQL 16 en Docker
+# 2. Start PostgreSQL 16 in Docker
 pnpm db:up
 
-# 3. Sincronizar esquema Drizzle
+# 3. Push Drizzle schema to PostgreSQL
 pnpm db:push
 
-# (Opcional) Cargar datos de demostración o limpiar el tablero desde cero
-pnpm db:seed    # Carga un proyecto demo con 6 tareas
-pnpm db:reset   # Deja el tablero completamente limpio (0 tareas, 0 agentes)
+# (Optional) Load demo seed data or reset the board from scratch
+pnpm db:seed    # Seeds a demo project with 6 tasks across all columns
+pnpm db:reset   # Resets to a clean empty project (0 tasks, 0 agents)
 
-# 4. Iniciar la aplicación web + API + SSE en http://localhost:3000
+# 4. Start the Web UI + REST API + SSE stream at http://localhost:3000
 pnpm dev
 ```
 
-Abre **`http://localhost:3000`** en tu navegador.
+Open **`http://localhost:3000`** in your browser.
 
-### Simulación Multi-Agente en Vivo
+### Live Multi-Agent Simulation
 
-Con `pnpm dev` corriendo y el navegador abierto en `http://localhost:3000`, abre otra terminal y ejecuta:
+With `pnpm dev` running and `http://localhost:3000` open in your browser, run in a second terminal:
 
-```powershell
+```bash
 pnpm mcp:demo
 ```
 
-Verás en tiempo real (vía **Server-Sent Events**) cómo dos agentes (`neon-architect` y `neon-coder`) se registran, crean un plan de trabajo, reclaman tareas sin pisarse, marcan criterios de aceptación paso a paso, envían una entrega a `En Revisión` y plantean una consulta en `Bloqueadas`.
+Watch in real time (via **Server-Sent Events**) as two concurrent agents (`neon-architect` and `neon-coder`) register, create a structured work plan, atomically claim tasks without colliding, check off acceptance criteria step-by-step, submit work to `Review`, and escalate a question to `Blocked`.
 
 ---
 
-## Cómo Hacer que tus Agentes de IA se Comuniquen con Agentic Kanban
+## Connecting Your AI Agents to Agentic Kanban
 
-Tus agentes pueden comunicarse con el tablero de **dos formas**: mediante el **Servidor MCP incluido** (ideal para asistentes como Antigravity, Claude Code, Cursor, Windsurf, Cline) o mediante la **API REST HTTP** (ideal para agentes propios en Python/TypeScript, LangGraph, CrewAI o AutoGen).
+AI agents can communicate with the board in **two ways**: through the built-in **MCP Server** (recommended for IDE/CLI agents such as Antigravity, Claude Code, Cursor, Windsurf, Cline) or directly through the **HTTP REST API** (ideal for custom Python/TypeScript agents, LangGraph, CrewAI, or AutoGen).
 
-> **Requisito previo:** Mantén el servidor web encendido (`pnpm dev` o `pnpm start` en `http://localhost:3000`) y PostgreSQL arriba (`pnpm db:up`). Todas las acciones de los agentes pasan por el backend HTTP para ejecutar los middlewares (*guardrails*) y transmitir cambios en vivo al navegador por SSE.
+> **Prerequisite:** Keep the web server running (`pnpm dev` or `pnpm start` at `http://localhost:3000`) and PostgreSQL up (`pnpm db:up`). Routing all agent calls through the HTTP backend guarantees every mutation passes through the guardrail middlewares and broadcasts live SSE events to your browser.
 
-### Opción 1: Conexión vía Servidor MCP (Recomendada)
+### Option 1: Connect via MCP Server (Recommended)
 
-1. Registra el servidor MCP en la configuración de tu cliente de IA (por ejemplo `.mcp.json`, `claude_desktop_config.json` o ajustes MCP del IDE).
-   - Si el agente trabaja **dentro de este repositorio**, basta con [`.mcp.json`](./.mcp.json):
+1. Register the MCP server in your AI client's MCP configuration (e.g. `.mcp.json`, `claude_desktop_config.json`, or IDE MCP settings).
+   - When the agent runs **inside this repository**, use [`.mcp.json`](./.mcp.json):
      ```json
      {
        "mcpServers": {
@@ -69,13 +71,13 @@ Tus agentes pueden comunicarse con el tablero de **dos formas**: mediante el **S
        }
      }
      ```
-   - Si tus agentes trabajan **en cualquier otro repositorio de tu máquina**, apunta con rutas absolutas hacia donde clonaste `agentic-kanban`:
+   - When your agents work **in any other repository on your machine**, point to the absolute path where you cloned `agentic-kanban`:
      ```json
      {
        "mcpServers": {
          "agent-kanban": {
-           "command": "C:/ruta/a/agentic-kanban/node_modules/.bin/tsx.cmd",
-           "args": ["C:/ruta/a/agentic-kanban/mcp/server.ts"],
+           "command": "/path/to/agentic-kanban/node_modules/.bin/tsx",
+           "args": ["/path/to/agentic-kanban/mcp/server.ts"],
            "env": {
              "KANBAN_API_URL": "http://localhost:3000"
            }
@@ -83,33 +85,33 @@ Tus agentes pueden comunicarse con el tablero de **dos formas**: mediante el **S
        }
      }
      ```
-     *(En macOS / Linux usa `/ruta/a/agentic-kanban/node_modules/.bin/tsx`).*
+     *(On Windows, use `C:/path/to/agentic-kanban/node_modules/.bin/tsx.cmd`).*
 
-2. **Herramientas MCP que recibe el agente (`mcp/server.ts`):**
-   | Herramienta | Propósito |
+2. **Available MCP Tools (`mcp/server.ts`):**
+   | Tool | Purpose |
    | :--- | :--- |
-   | `register_agent` | Registra la identidad del agente (`agentId`, `name`, `role`) y envía *heartbeat*. |
-   | `get_project_board` | Consulta el resumen compacto del tablero (conteo por columna, agentes activos, bloqueos y tareas `ready`). |
-   | `create_work_plan` | Crea tareas individuales o planes en lote con `acceptanceCriteria`, `targetFiles` y dependencias (`tempId` / códigos `KAN-X`). |
-   | `claim_next_task` | Reclama atómicamente (`FOR UPDATE SKIP LOCKED`) la siguiente tarea `ready` sin dependencias pendientes ni colisión de archivos. |
-   | `report_task_progress` | Marca criterios de aceptación completados, registra `filesTouched` y envía notas de avance en tiempo real. |
-   | `request_human_help` | Mueve la tarea a `blocked` con una `blockerQuestion` para el humano y libera el cupo WIP del agente. |
-   | `finish_task` | Valida *Definition of Done* y cierra la tarea en `done` (o la envía a `review` si `requiresHumanReview = true`). |
+   | `register_agent` | Registers the agent identity (`agentId`, `name`, `role`) and sends a heartbeat. |
+   | `get_project_board` | Returns a token-efficient board snapshot (column counts, active agents, blockers, and `ready` tasks). |
+   | `create_work_plan` | Creates single tasks or batch plans with `acceptanceCriteria`, `targetFiles`, and dependencies (`tempId` / `KAN-X` codes). |
+   | `claim_next_task` | Atomically claims (`FOR UPDATE SKIP LOCKED`) the highest-priority `ready` task with satisfied dependencies and no file collisions. |
+   | `report_task_progress` | Checks off acceptance criteria, logs `filesTouched`, and streams live progress notes to the UI. |
+   | `request_human_help` | Moves a task to `blocked` with a `blockerQuestion` for the human and frees the agent's WIP slot. |
+   | `finish_task` | Enforces *Definition of Done* and moves the task to `done` (or `review` when `requiresHumanReview = true`). |
 
-3. **Prompt sugerido para darle instrucciones a tu Agente:**
+3. **Recommended System Prompt / Instructions for Your Agent:**
    ```markdown
-   Usa las herramientas MCP de `agent-kanban` con un `agentId` fijo para gestionar tu trabajo:
-   1. Regístrate con `register_agent` y revisa el estado actual con `get_project_board`.
-   2. Si necesitas planificar un requerimiento, divídelo con `create_work_plan` definiendo `acceptanceCriteria` verificables, `targetFiles` y dependencias.
-   3. Toma una sola tarea a la vez con `claim_next_task`. Si incluye `humanAnswer`, aplícala.
-   4. A medida que avances, marca cada check y reporta archivos modificados con `report_task_progress`.
-   5. Si tienes una duda de diseño o bloqueo, usa `request_human_help` en lugar de adivinar.
-   6. Al completar todos los criterios, cierra la tarea con `finish_task` incluyendo un `completionSummary` claro.
+   Use the `agent-kanban` MCP tools with a stable `agentId` to manage your engineering workflow:
+   1. Register yourself with `register_agent` and inspect current state via `get_project_board`.
+   2. When planning a feature, break it down with `create_work_plan` including verifiable `acceptanceCriteria`, `targetFiles`, and dependencies.
+   3. Claim one task at a time using `claim_next_task`. If the task contains a `humanAnswer`, follow it.
+   4. As you implement changes, check off completed criteria and report modified paths with `report_task_progress`.
+   5. If you hit an architectural ambiguity or external blocker, call `request_human_help` instead of guessing.
+   6. Once all acceptance criteria are checked off, close the task with `finish_task` and a concise `completionSummary`.
    ```
 
-### Opción 2: Conexión Directa por API REST HTTP (Agentes Custom / Scripts)
+### Option 2: Direct HTTP REST API (Custom Agents & Frameworks)
 
-Cualquier script o framework de agentes puede comunicarse directamente con `http://localhost:3000/api/...` enviando las cabeceras de identidad de agente (que activan los guardrails y actualizan su *heartbeat* automáticamente):
+Any custom script or multi-agent framework can call `http://localhost:3000/api/...` directly by sending agent identity headers (which enforce guardrails and update agent heartbeats automatically):
 
 ```http
 Content-Type: application/json
@@ -119,34 +121,34 @@ x-agent-name: Python Worker
 x-agent-role: backend
 ```
 
-Endpoints principales:
-- `POST /api/agents` — Registrar agente.
-- `GET /api/board` — Obtener snapshot completo del tablero.
-- `POST /api/tasks` — Crear una tarea o lote `{"tasks": [...]}` con dependencias.
-- `POST /api/agents/claim` — Reclamar atómicamente la siguiente tarea `ready` elegible.
-- `PATCH /api/tasks/:id/progress` — Marcar criterios (`criterionId` o `criterionIndex`), reportar `filesTouched` y notas.
-- `PATCH /api/tasks/:id` — Bloquear (`{"status": "blocked", "blockerQuestion": "..."}`) o finalizar (`{"status": "done", "completionSummary": "..."}`).
+Key endpoints:
+- `POST /api/agents` — Register or update an agent.
+- `GET /api/board` — Fetch the full board snapshot.
+- `POST /api/tasks` — Create a single task or a batch `{"tasks": [...]}` with dependencies.
+- `POST /api/agents/claim` — Atomically claim the next eligible `ready` task.
+- `PATCH /api/tasks/:id/progress` — Update criteria (`criterionId` or `criterionIndex`), `filesTouched`, and progress notes.
+- `PATCH /api/tasks/:id` — Block (`{"status": "blocked", "blockerQuestion": "..."}`) or finish (`{"status": "done", "completionSummary": "..."}`).
 
 ---
 
-## Middlewares y Guardrails del Backend (`src/server/middlewares/`)
+## Backend Middlewares & Guardrails (`src/server/middlewares/`)
 
-- **`actorContextMiddleware`:** Identifica `human` vs `agent` y actualiza automáticamente `lastHeartbeatAt` del agente en PostgreSQL.
-- **`zodValidator`:** Validación estricta con mensajes `llmHint` accionables (HTTP `422`) para autocorrección de agentes.
-- **`wipLimitGuard`:** Impide que un agente exceda el límite WIP por agente (`wipLimitPerAgent`, por defecto `1`).
-- **`fileCollisionGuard`:** Evita que dos agentes trabajen simultáneamente sobre los mismos `targetFiles` / `filesTouched`.
-- **`stateTransitionGuard`:** Exige `blockerQuestion` al bloquear y gestiona liberación/desbloqueo limpio.
-- **`dodGuard` (*Definition of Done*):** Impide cerrar o enviar a revisión tareas con criterios pendientes o sin `completionSummary`, y exige aprobación humana cuando `requiresHumanReview = true`.
-- **`auditStream`:** Registra toda mutación en `task_events` y notifica en tiempo real vía SSE (`/api/events/stream`).
+- **`actorContextMiddleware`:** Distinguishes `human` vs `agent` requests and automatically upserts `lastHeartbeatAt` in PostgreSQL.
+- **`zodValidator`:** Strict schema validation returning actionable `llmHint` payloads (HTTP `422`) so agents can self-correct.
+- **`wipLimitGuard`:** Prevents an agent from exceeding the project's per-agent WIP limit (`wipLimitPerAgent`, default `1`).
+- **`fileCollisionGuard`:** Blocks concurrent agents from working on overlapping `targetFiles` / `filesTouched`.
+- **`stateTransitionGuard`:** Enforces a non-empty `blockerQuestion` when blocking a task and manages clean unblocking.
+- **`dodGuard` (*Definition of Done*):** Rejects closing or submitting tasks with unchecked acceptance criteria or missing `completionSummary`, and enforces human approval when `requiresHumanReview = true`.
+- **`auditStream`:** Persists every mutation to `task_events` and broadcasts real-time updates over SSE (`/api/events/stream`).
 
 ---
 
-## Pruebas Automatizadas y Build
+## Automated Tests & Production Build
 
-```powershell
-# Ejecutar suite de integración multi-agente y guardrails (Vitest + PostgreSQL)
+```bash
+# Run multi-agent concurrency and guardrail integration tests (Vitest + PostgreSQL)
 pnpm test
 
-# Compilar build de producción
+# Build for production
 pnpm build
 ```
