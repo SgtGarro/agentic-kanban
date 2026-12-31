@@ -92,6 +92,13 @@ export function TaskDetailDrawer({
   const [newCriterionLabel, setNewCriterionLabel] = useState("");
   const [addingCriterion, setAddingCriterion] = useState(false);
 
+  // Inline details editing (title, description, targetFiles)
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [descriptionDraft, setDescriptionDraft] = useState("");
+  const [targetFilesDraft, setTargetFilesDraft] = useState("");
+  const [savingDetails, setSavingDetails] = useState(false);
+
   // Handoff notes append / edit
   const [editingHandoff, setEditingHandoff] = useState(false);
   const [handoffDraft, setHandoffDraft] = useState("");
@@ -142,20 +149,29 @@ export function TaskDetailDrawer({
     setPendingBlockStatus(false);
     setInlineBlockerQuestion("");
     setNewCriterionLabel("");
+    setEditingDetails(false);
+    setTitleDraft("");
+    setDescriptionDraft("");
+    setTargetFilesDraft("");
     setEditingHandoff(false);
     setAppendLogNote("");
     setConfirmDelete(false);
   }, [taskId]);
 
-  // Close drawer on Escape key
+  // Cancel inline edit on Escape before allowing global Escape to close drawer
   useEffect(() => {
     if (!task) return;
+    if (!editingDetails && !editingHandoff) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (editingDetails && !savingDetails) setEditingDetails(false);
+        if (editingHandoff && !savingNotes) setEditingHandoff(false);
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [task, onClose]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [task, editingDetails, editingHandoff, savingDetails, savingNotes]);
 
   const taskMap = useMemo(
     () => new Map(allTasks.map((t) => [t.id, t])),
@@ -170,7 +186,89 @@ export function TaskDetailDrawer({
     [agents, task]
   );
 
+  const parsedDraftTargetFiles = useMemo(() => {
+    return Array.from(
+      new Set(
+        targetFilesDraft
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    );
+  }, [targetFilesDraft]);
+
   if (!task) return null;
+
+  const startEditingDetails = () => {
+    setTitleDraft(task.title);
+    setDescriptionDraft(task.description ?? "");
+    setTargetFilesDraft(task.targetFiles.join("\n"));
+    setEditingDetails(true);
+  };
+
+  const handleSaveDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedTitle = titleDraft.trim();
+    if (!trimmedTitle) return;
+
+    const trimmedDescription = descriptionDraft.trim();
+    const nextTargetFiles = parsedDraftTargetFiles;
+    const prevTask = task;
+
+    // Optimistic update
+    onOptimisticUpdateTask({
+      ...task,
+      title: trimmedTitle,
+      description: trimmedDescription,
+      targetFiles: nextTargetFiles,
+      updatedAt: new Date().toISOString(),
+    });
+
+    setSavingDetails(true);
+    try {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: trimmedTitle,
+          description: trimmedDescription,
+          targetFiles: nextTargetFiles,
+        }),
+      });
+
+      if (!res.ok) {
+        onOptimisticUpdateTask(prevTask);
+        const msg = await extractApiError(
+          res,
+          "No se pudieron guardar los detalles"
+        );
+        onNotify({
+          type: "error",
+          title: "Error al actualizar detalles",
+          description: msg,
+        });
+        return;
+      }
+
+      const data = (await res.json()) as { task: TaskDTO };
+      onOptimisticUpdateTask(data.task);
+      setEditingDetails(false);
+      onNotify({
+        type: "success",
+        title: `Detalles de ${task.code} actualizados`,
+      });
+      await loadTaskDetails(task.id);
+    } catch {
+      onOptimisticUpdateTask(prevTask);
+      onNotify({
+        type: "error",
+        title: "Error de red",
+        description: "No se pudieron guardar los cambios de la tarea.",
+      });
+    } finally {
+      setSavingDetails(false);
+    }
+  };
 
   const typeMeta = TASK_TYPE_META[task.type];
   const totalCriteria = task.acceptanceCriteria.length;
@@ -521,14 +619,27 @@ export function TaskDetailDrawer({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
-            title="Cerrar panel (Esc)"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!editingDetails && (
+              <button
+                type="button"
+                onClick={startEditingDetails}
+                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+                title="Editar título, descripción y archivos planeados"
+              >
+                <Pencil className="h-3 w-3" />
+                <span>Editar detalles</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+              title="Cerrar panel (Esc)"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}
@@ -810,15 +921,130 @@ export function TaskDetailDrawer({
             </div>
           </section>
 
+          {/* Inline Editor for Title, Description & targetFiles */}
+          {editingDetails && (
+            <form
+              onSubmit={handleSaveDetails}
+              className="space-y-3 rounded-xl border border-cyan-500/40 bg-cyan-950/15 p-4 shadow-lg shadow-cyan-950/10"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Editando Detalles de {task.code}</span>
+                </div>
+                <span className="font-mono text-[10px] text-zinc-500">
+                  Esc para cancelar
+                </span>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-300">
+                  Título *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  maxLength={200}
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-700/90 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-300">
+                  Descripción y contexto técnico
+                </label>
+                <textarea
+                  rows={4}
+                  value={descriptionDraft}
+                  onChange={(e) => setDescriptionDraft(e.target.value)}
+                  placeholder="Describe alcance, restricciones técnicas o referencias para los agentes..."
+                  className="w-full rounded-lg border border-zinc-700/90 bg-zinc-950 px-3 py-2 text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+                  <FileCode2 className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>
+                    Archivos Planeados — targetFiles (uno por línea o separados por coma)
+                  </span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={targetFilesDraft}
+                  onChange={(e) => setTargetFilesDraft(e.target.value)}
+                  placeholder={"src/components/KanbanBoard.tsx\nsrc/app/globals.css"}
+                  className="w-full rounded-lg border border-zinc-700/90 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-cyan-400"
+                />
+                {parsedDraftTargetFiles.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {parsedDraftTargetFiles.map((file) => (
+                      <span
+                        key={file}
+                        className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200"
+                      >
+                        {file}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={savingDetails}
+                  onClick={() => setEditingDetails(false)}
+                  className="rounded-md border border-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDetails || !titleDraft.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-cyan-300 disabled:opacity-50"
+                >
+                  {savingDetails && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  Guardar cambios
+                </button>
+              </div>
+            </form>
+          )}
+
           {/* Description */}
-          {task.description && (
+          {!editingDetails && (
             <section>
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Descripción
-              </h3>
-              <p className="whitespace-pre-wrap rounded-xl border border-zinc-800/70 bg-zinc-900/35 p-3.5 text-xs leading-relaxed text-zinc-200">
-                {task.description}
-              </p>
+              <div className="mb-1.5 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Descripción
+                </h3>
+                <button
+                  type="button"
+                  onClick={startEditingDetails}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
+                >
+                  <Pencil className="h-2.5 w-2.5" />
+                  Editar
+                </button>
+              </div>
+              {task.description ? (
+                <p className="whitespace-pre-wrap rounded-xl border border-zinc-800/70 bg-zinc-900/35 p-3.5 text-xs leading-relaxed text-zinc-200">
+                  {task.description}
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startEditingDetails}
+                  className="w-full rounded-xl border border-dashed border-zinc-800/80 bg-zinc-900/20 p-3 text-left text-xs text-zinc-500 transition hover:border-zinc-700 hover:text-zinc-300"
+                >
+                  Sin descripción — haz clic para añadir contexto técnico o archivos objetivo.
+                </button>
+              )}
             </section>
           )}
 

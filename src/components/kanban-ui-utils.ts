@@ -11,8 +11,11 @@ export interface ColumnMeta {
   title: string;
   shortTitle: string;
   description: string;
+  emptyTitle: string;
   dotClass: string;
   badgeClass: string;
+  topBorderClass: string;
+  stepperActiveClass: string;
 }
 
 export const KANBAN_COLUMNS: ColumnMeta[] = [
@@ -21,50 +24,73 @@ export const KANBAN_COLUMNS: ColumnMeta[] = [
     title: "Backlog",
     shortTitle: "Backlog",
     description: "Ideas y tareas por refinar",
+    emptyTitle: "Backlog despejado",
     dotClass: "bg-zinc-500",
     badgeClass: "bg-zinc-800/80 text-zinc-300 border-zinc-700/80",
+    topBorderClass: "border-t-zinc-700",
+    stepperActiveClass: "border-zinc-600/80 bg-zinc-800/80 text-zinc-200",
   },
   {
     id: "ready",
     title: "Listas (Ready)",
     shortTitle: "Ready",
     description: "Con criterios listos para agentes",
+    emptyTitle: "Cola lista vacía",
     dotClass: "bg-sky-400",
     badgeClass: "bg-sky-500/10 text-sky-300 border-sky-500/30",
+    topBorderClass: "border-t-sky-500/60",
+    stepperActiveClass: "border-sky-500/40 bg-sky-500/10 text-sky-200",
   },
   {
     id: "in_progress",
     title: "En Progreso",
     shortTitle: "En Progreso",
     description: "En ejecución activa",
+    emptyTitle: "Sin ejecución activa",
     dotClass: "bg-cyan-400",
     badgeClass: "bg-cyan-500/10 text-cyan-300 border-cyan-500/30",
+    topBorderClass: "border-t-cyan-400/80",
+    stepperActiveClass: "border-cyan-500/45 bg-cyan-500/12 text-cyan-200",
   },
   {
     id: "blocked",
     title: "Bloqueadas",
     shortTitle: "Bloqueadas",
     description: "Esperando respuesta humana",
+    emptyTitle: "Sin bloqueos activos",
     dotClass: "bg-amber-400",
     badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+    topBorderClass: "border-t-amber-500/80",
+    stepperActiveClass: "border-amber-500/45 bg-amber-500/15 text-amber-200",
   },
   {
     id: "review",
     title: "En Revisión",
     shortTitle: "Revisión",
     description: "Entregas listas para aprobar",
+    emptyTitle: "Sin entregas pendientes",
     dotClass: "bg-violet-400",
     badgeClass: "bg-violet-500/15 text-violet-300 border-violet-500/40",
+    topBorderClass: "border-t-violet-500/80",
+    stepperActiveClass: "border-violet-500/45 bg-violet-500/15 text-violet-200",
   },
   {
     id: "done",
     title: "Completadas",
-    shortTitle: "Completadas",
+    shortTitle: "Done",
     description: "Verificadas y terminadas",
+    emptyTitle: "Aún sin completadas",
     dotClass: "bg-emerald-400",
     badgeClass: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
+    topBorderClass: "border-t-emerald-500/80",
+    stepperActiveClass: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
   },
 ];
+
+export function getFileBasename(filePath: string): string {
+  const parts = filePath.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? filePath;
+}
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   backlog: "Backlog",

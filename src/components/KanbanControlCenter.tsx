@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -53,10 +53,19 @@ export function KanbanControlCenter() {
     attentionOnly: false,
   });
 
-  const [activityOpen, setActivityOpen] = useState<boolean>(true);
+  const [activityOpen, setActivityOpen] = useState<boolean>(false);
   const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
   const [createInitialStatus, setCreateInitialStatus] =
     useState<TaskStatus>("ready");
+  const [projectModalOpen, setProjectModalOpen] = useState<boolean>(false);
+  const [highlightedColumn, setHighlightedColumn] = useState<TaskStatus | null>(
+    null
+  );
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   // Modal when dragging a card to "blocked" without an existing blockerQuestion
   const [pendingBlockMove, setPendingBlockMove] =
@@ -65,6 +74,121 @@ export function KanbanControlCenter() {
   const [savingBlockMove, setSavingBlockMove] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const handleFocusColumn = useCallback((status: TaskStatus) => {
+    const el = document.getElementById(`kanban-col-${status}`);
+    if (el) {
+      el.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+    if (highlightTimeoutRef.current) {
+      clearTimeout(highlightTimeoutRef.current);
+    }
+    // Reset momentarily if clicking the same column to re-trigger pulse animation
+    setHighlightedColumn(null);
+    requestAnimationFrame(() => {
+      setHighlightedColumn(status);
+    });
+    highlightTimeoutRef.current = setTimeout(() => {
+      setHighlightedColumn(null);
+    }, 1400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Global keyboard shortcuts (N, /, A, Escape)
+  useEffect(() => {
+    const isEditableTarget = (el: Element | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true;
+      }
+      if ((el as HTMLElement).isContentEditable) return true;
+      if (el.closest('[contenteditable="true"]')) return true;
+      return false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+
+      if (e.key === "Escape") {
+        if (pendingBlockMove) {
+          if (!savingBlockMove) {
+            e.preventDefault();
+            setPendingBlockMove(null);
+          }
+          return;
+        }
+        if (createModalOpen) {
+          e.preventDefault();
+          setCreateModalOpen(false);
+          return;
+        }
+        if (selectedTaskId) {
+          e.preventDefault();
+          setSelectedTaskId(null);
+          return;
+        }
+        if (document.activeElement === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        }
+        return;
+      }
+
+      // Ignore chorded browser shortcuts and text inputs
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableTarget(document.activeElement)) return;
+
+      // Do not trigger board hotkeys while a modal or drawer is open
+      if (
+        createModalOpen ||
+        projectModalOpen ||
+        Boolean(pendingBlockMove) ||
+        Boolean(selectedTaskId)
+      ) {
+        return;
+      }
+
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        setCreateInitialStatus("ready");
+        setCreateModalOpen(true);
+        return;
+      }
+
+      if (e.key === "/") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+
+      if (e.key === "a" || e.key === "A") {
+        e.preventDefault();
+        setActivityOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    createModalOpen,
+    projectModalOpen,
+    pendingBlockMove,
+    savingBlockMove,
+    selectedTaskId,
+    setSelectedTaskId,
+  ]);
 
   const pushToast = useCallback(
     (toast: Omit<ToastItem, "id">) => {
@@ -130,6 +254,12 @@ export function KanbanControlCenter() {
     }) => {
       const { task, destinationStatus, newPosition, blockerQuestion } = params;
 
+      const shouldUnassignAgent =
+        task.status === "in_progress" &&
+        (destinationStatus === "ready" || destinationStatus === "backlog");
+      const isApprovingReview =
+        task.status === "review" && destinationStatus === "done";
+
       // Immediate optimistic update
       optimisticUpdateTasks((prev) =>
         prev.map((t) =>
@@ -138,6 +268,7 @@ export function KanbanControlCenter() {
                 ...t,
                 status: destinationStatus,
                 position: newPosition,
+                ...(shouldUnassignAgent ? { assignedAgentId: null } : {}),
                 ...(blockerQuestion !== undefined ? { blockerQuestion } : {}),
                 updatedAt: new Date().toISOString(),
               }
@@ -153,6 +284,8 @@ export function KanbanControlCenter() {
             status: destinationStatus,
             position: newPosition,
             force: true,
+            ...(shouldUnassignAgent ? { assignedAgentId: null } : {}),
+            ...(isApprovingReview ? { reviewAction: "approve" } : {}),
             ...(blockerQuestion !== undefined ? { blockerQuestion } : {}),
           }),
         });
@@ -264,6 +397,9 @@ export function KanbanControlCenter() {
         connectionStatus={connectionStatus}
         filters={filters}
         onFiltersChange={setFilters}
+        searchInputRef={searchInputRef}
+        highlightedColumn={highlightedColumn}
+        onFocusColumn={handleFocusColumn}
         onOpenCreateTask={() => {
           setCreateInitialStatus("ready");
           setCreateModalOpen(true);
@@ -273,6 +409,7 @@ export function KanbanControlCenter() {
         recentEventsCount={recentEvents.length}
         onSelectTask={setSelectedTaskId}
         onRefreshBoard={() => refreshBoard({ silent: true })}
+        onModalOpenChange={setProjectModalOpen}
         onNotify={pushToast}
       />
 
@@ -311,6 +448,7 @@ export function KanbanControlCenter() {
                 filteredTasks={filteredTasks}
                 agents={agents}
                 selectedTaskId={selectedTaskId}
+                highlightedColumn={highlightedColumn}
                 onSelectTask={setSelectedTaskId}
                 onOpenCreateInColumn={(colStatus) => {
                   setCreateInitialStatus(colStatus);

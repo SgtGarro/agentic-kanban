@@ -7,7 +7,15 @@ import {
   Droppable,
   type DropResult,
 } from "@hello-pangea/dnd";
-import { Plus } from "lucide-react";
+import {
+  CheckCircle2,
+  Cpu,
+  Eye,
+  Inbox,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AgentDTO, TaskDTO, TaskStatus } from "@/types/kanban";
 import { KANBAN_COLUMNS } from "./kanban-ui-utils";
@@ -18,6 +26,7 @@ interface KanbanBoardProps {
   filteredTasks: TaskDTO[];
   agents: AgentDTO[];
   selectedTaskId: string | null;
+  highlightedColumn: TaskStatus | null;
   onSelectTask: (taskId: string) => void;
   onOpenCreateInColumn: (status: TaskStatus) => void;
   onMoveTask: (params: {
@@ -26,6 +35,18 @@ interface KanbanBoardProps {
     newPosition: number;
   }) => void;
 }
+
+const COLUMN_EMPTY_ICONS: Record<
+  TaskStatus,
+  React.ComponentType<{ className?: string }>
+> = {
+  backlog: Inbox,
+  ready: Sparkles,
+  in_progress: Cpu,
+  blocked: ShieldCheck,
+  review: Eye,
+  done: CheckCircle2,
+};
 
 function computeDropPosition(
   destColumnTasks: TaskDTO[],
@@ -54,6 +75,7 @@ export function KanbanBoard({
   filteredTasks,
   agents,
   selectedTaskId,
+  highlightedColumn,
   onSelectTask,
   onOpenCreateInColumn,
   onMoveTask,
@@ -92,18 +114,6 @@ export function KanbanBoard({
     return map;
   }, [filteredTasks]);
 
-  const getPendingDepCodes = (task: TaskDTO): string[] => {
-    if (!task.dependsOnTaskIds || task.dependsOnTaskIds.length === 0) return [];
-    const codes: string[] = [];
-    for (const depId of task.dependsOnTaskIds) {
-      const dep = taskById.get(depId);
-      if (dep && dep.status !== "done") {
-        codes.push(dep.code);
-      }
-    }
-    return codes;
-  };
-
   const handleDragEnd = (result: DropResult) => {
     const { destination, source, draggableId } = result;
     if (!destination) return;
@@ -131,6 +141,33 @@ export function KanbanBoard({
     });
   };
 
+  const renderEmptyState = (col: (typeof KANBAN_COLUMNS)[number]) => {
+    const Icon = COLUMN_EMPTY_ICONS[col.id];
+    const canQuickCreate = col.id === "backlog" || col.id === "ready";
+
+    return (
+      <div className="flex min-h-[148px] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-800/80 bg-zinc-900/20 px-3 py-5 text-center">
+        <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800/90 bg-zinc-900/80 text-zinc-500">
+          <Icon className="h-4 w-4" />
+        </div>
+        <p className="text-[11px] font-medium text-zinc-400">{col.emptyTitle}</p>
+        <p className="mt-0.5 max-w-[180px] text-[10.5px] leading-snug text-zinc-600">
+          {col.description}
+        </p>
+        {canQuickCreate && (
+          <button
+            type="button"
+            onClick={() => onOpenCreateInColumn(col.id)}
+            className="mt-3 inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/90 px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            <Plus className="h-3 w-3" />
+            Crear tarea
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const renderColumnShell = (
     col: (typeof KANBAN_COLUMNS)[number],
     colTasks: TaskDTO[],
@@ -139,24 +176,28 @@ export function KanbanBoard({
   ) => {
     const highlightBlocked = col.id === "blocked" && colTasks.length > 0;
     const highlightReview = col.id === "review" && colTasks.length > 0;
+    const isFocusedColumn = highlightedColumn === col.id;
 
     return (
       <section
+        id={`kanban-col-${col.id}`}
         key={col.id}
         className={cn(
-          "flex h-full min-h-[540px] w-[300px] shrink-0 flex-col rounded-xl border transition-colors lg:w-[312px]",
+          "flex h-full min-h-[460px] min-w-[232px] flex-1 flex-col rounded-xl border border-t-2 transition-colors",
           highlightBlocked
-            ? "border-amber-500/45 bg-amber-950/[0.12]"
+            ? "border-amber-500/40 bg-amber-950/[0.12]"
             : highlightReview
-            ? "border-violet-500/45 bg-violet-950/[0.12]"
+            ? "border-violet-500/40 bg-violet-950/[0.12]"
             : "border-zinc-800/80 bg-zinc-950/75",
-          isDraggingOver && "border-cyan-500/60 bg-cyan-950/15"
+          col.topBorderClass,
+          isDraggingOver && "border-cyan-500/60 bg-cyan-950/15",
+          isFocusedColumn && "column-focus-pulse"
         )}
       >
         {/* Column Header */}
         <div
           className={cn(
-            "flex items-center justify-between gap-2 rounded-t-xl border-b px-3 py-2.5",
+            "flex items-center justify-between gap-2 rounded-t-[10px] border-b px-2.5 py-2",
             highlightBlocked
               ? "border-amber-500/30 bg-amber-500/[0.08]"
               : highlightReview
@@ -164,14 +205,14 @@ export function KanbanBoard({
               : "border-zinc-800/80 bg-zinc-900/40"
           )}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span className={cn("h-2 w-2 shrink-0 rounded-full", col.dotClass)} />
             <h2 className="truncate text-xs font-semibold tracking-tight text-zinc-100">
               {col.title}
             </h2>
             <span
               className={cn(
-                "rounded-full border px-1.5 py-0.2 font-mono text-[10px] font-medium",
+                "shrink-0 rounded-full border px-1.5 py-0.2 font-mono text-[10px] font-medium",
                 col.badgeClass
               )}
             >
@@ -183,7 +224,7 @@ export function KanbanBoard({
             <button
               type="button"
               onClick={() => onOpenCreateInColumn(col.id)}
-              className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-100"
+              className="shrink-0 rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-100"
               title={`Crear tarea en ${col.title}`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -199,27 +240,29 @@ export function KanbanBoard({
 
   if (!isMounted) {
     return (
-      <div className="flex flex-1 gap-3.5 overflow-x-auto p-4 lg:p-5">
+      <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-3 lg:px-4 lg:py-3.5">
         {KANBAN_COLUMNS.map((col) => {
           const colTasks = visibleByStatus[col.id];
           return renderColumnShell(
             col,
             colTasks,
-            <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
-              {colTasks.map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  assignedAgent={
-                    task.assignedAgentId
-                      ? agentMap.get(task.assignedAgentId)
-                      : undefined
-                  }
-                  pendingDependencyCodes={getPendingDepCodes(task)}
-                  isSelected={selectedTaskId === task.id}
-                  onClick={() => onSelectTask(task.id)}
-                />
-              ))}
+            <div className="flex-1 space-y-2 overflow-y-auto p-2">
+              {colTasks.length === 0
+                ? renderEmptyState(col)
+                : colTasks.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      allTasks={allTasks}
+                      assignedAgent={
+                        task.assignedAgentId
+                          ? agentMap.get(task.assignedAgentId)
+                          : undefined
+                      }
+                      isSelected={selectedTaskId === task.id}
+                      onClick={() => onSelectTask(task.id)}
+                    />
+                  ))}
             </div>
           );
         })}
@@ -229,7 +272,7 @@ export function KanbanBoard({
 
   return (
     <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="flex flex-1 gap-3.5 overflow-x-auto p-4 lg:p-5">
+      <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-3 lg:px-4 lg:py-3.5">
         {KANBAN_COLUMNS.map((col) => {
           const colTasks = visibleByStatus[col.id];
           return (
@@ -241,15 +284,11 @@ export function KanbanBoard({
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className="flex-1 space-y-2.5 overflow-y-auto p-2.5"
+                    className="flex-1 space-y-2 overflow-y-auto p-2"
                   >
-                    {colTasks.length === 0 && !snapshot.isDraggingOver && (
-                      <div className="flex h-24 flex-col items-center justify-center rounded-lg border border-dashed border-zinc-800/80 px-3 text-center">
-                        <span className="text-[11px] text-zinc-500">
-                          {col.description}
-                        </span>
-                      </div>
-                    )}
+                    {colTasks.length === 0 &&
+                      !snapshot.isDraggingOver &&
+                      renderEmptyState(col)}
 
                     {colTasks.map((task, index) => (
                       <Draggable
@@ -266,12 +305,12 @@ export function KanbanBoard({
                           >
                             <TaskCard
                               task={task}
+                              allTasks={allTasks}
                               assignedAgent={
                                 task.assignedAgentId
                                   ? agentMap.get(task.assignedAgentId)
                                   : undefined
                               }
-                              pendingDependencyCodes={getPendingDepCodes(task)}
                               isSelected={selectedTaskId === task.id}
                               isDragging={dragSnapshot.isDragging}
                               onClick={() => onSelectTask(task.id)}
