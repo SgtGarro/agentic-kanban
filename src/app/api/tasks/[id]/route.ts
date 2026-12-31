@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { taskDependencies, taskEvents, tasks } from "@/db/schema";
@@ -98,6 +98,20 @@ export const PATCH = withMiddlewares<UpdateTaskInput>(
         : current.blockerQuestion;
     const nextHumanAnswer =
       body.humanAnswer !== undefined ? body.humanAnswer : current.humanAnswer;
+
+    if (
+      ctx.actorType === "agent" &&
+      current.requiresHumanReview &&
+      body.requiresHumanReview === false
+    ) {
+      throw new AppError({
+        status: 403,
+        code: "HUMAN_REVIEW_REQUIRED",
+        message: "Only a human can disable requiresHumanReview on a task.",
+        llmHint:
+          "Leave requiresHumanReview=true and submit the task to 'review' for human approval.",
+      });
+    }
 
     if (body.reviewAction === "approve") {
       if (ctx.actorType === "agent" && current.requiresHumanReview) {
@@ -218,6 +232,27 @@ export const PATCH = withMiddlewares<UpdateTaskInput>(
       );
 
       if (uniqueDeps.length > 0) {
+        const validDeps = await tx
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.projectId, current.projectId),
+              inArray(tasks.id, uniqueDeps)
+            )
+          );
+        const validDepIds = new Set(validDeps.map((d) => d.id));
+        const invalidDepId = uniqueDeps.find((depId) => !validDepIds.has(depId));
+        if (invalidDepId) {
+          throw new AppError({
+            status: 422,
+            code: "INVALID_DEPENDENCY",
+            message: `Dependency taskId '${invalidDepId}' does not exist in project '${current.projectId}'.`,
+            llmHint:
+              "Reference valid task UUIDs belonging to the same project.",
+          });
+        }
+
         await tx
           .insert(taskDependencies)
           .values(
@@ -243,6 +278,20 @@ export const PATCH = withMiddlewares<UpdateTaskInput>(
 
     let eventType = "TASK_UPDATED";
     let sseType: BoardSSEEventType = "task:updated";
+
+    if (
+      ctx.actorType === "agent" &&
+      current.requiresHumanReview &&
+      body.requiresHumanReview === false
+    ) {
+      throw new AppError({
+        status: 403,
+        code: "HUMAN_REVIEW_REQUIRED",
+        message: "Only a human can disable requiresHumanReview on a task.",
+        llmHint:
+          "Leave requiresHumanReview=true and submit the task to 'review' for human approval.",
+      });
+    }
 
     if (body.reviewAction === "approve") {
       eventType = "TASK_REVIEW_APPROVED";

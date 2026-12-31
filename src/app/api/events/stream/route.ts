@@ -32,6 +32,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       const unsubscribe = subscribeBoardEvents((event) => {
         if (
           projectIdFilter &&
+          event.type !== "project:created" &&
           event.projectId &&
           event.projectId !== projectIdFilter
         ) {

@@ -41,7 +41,7 @@ export function LiveActivityFeed({
   }, [events, actorFilter]);
 
   return (
-    <aside className="flex h-full w-full shrink-0 flex-col border-l border-zinc-800/80 bg-zinc-950 sm:w-[360px] xl:w-[390px]">
+    <aside className="animate-drawer-in flex h-full w-full shrink-0 flex-col border-l border-zinc-800/80 bg-zinc-950/95 transition-all duration-200 sm:w-80">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-900/50 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
@@ -62,7 +62,7 @@ export function LiveActivityFeed({
           type="button"
           onClick={onClose}
           className="rounded p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
-          title="Cerrar panel de actividad"
+          title="Cerrar panel de actividad (A)"
         >
           <X className="h-4 w-4" />
         </button>

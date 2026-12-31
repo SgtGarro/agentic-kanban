@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agents } from "@/db/schema";
 import type { ActorType } from "@/types/kanban";
@@ -27,7 +28,7 @@ export const actorContextMiddleware: Middleware = async (req, ctx, next) => {
       if (headerAgentName) updateSet.name = headerAgentName;
       if (headerAgentRole) updateSet.role = headerAgentRole;
 
-      await db
+      const [upserted] = await db
         .insert(agents)
         .values({
           id: headerAgentId,
@@ -39,7 +40,15 @@ export const actorContextMiddleware: Middleware = async (req, ctx, next) => {
         .onConflictDoUpdate({
           target: agents.id,
           set: updateSet,
+        })
+        .returning({
+          id: agents.id,
+          wasInserted: sql<boolean>`(xmax = 0)`,
         });
+
+      if (upserted?.wasInserted) {
+        ctx.autoCreatedAgentId = headerAgentId;
+      }
     }
   } else {
     ctx.actorId = headerHumanId || "human-user";
