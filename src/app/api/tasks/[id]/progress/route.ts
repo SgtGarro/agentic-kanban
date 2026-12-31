@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { tasks } from "@/db/schema";
+import { normalizeFilePath } from "@/lib/utils";
 import {
   updateTaskProgressSchema,
   type UpdateTaskProgressInput,
@@ -89,16 +90,23 @@ export const PATCH = withMiddlewares<UpdateTaskProgressInput>(
 
   const existingFiles = current.filesTouched ?? [];
   const mergedFiles = [...existingFiles];
+  const seenNormalized = new Set(existingFiles.map(normalizeFilePath));
   const addedFiles: string[] = [];
 
   for (const file of body.filesTouched ?? []) {
-    if (!mergedFiles.includes(file)) {
+    const norm = normalizeFilePath(file);
+    if (norm && !seenNormalized.has(norm)) {
+      seenNormalized.add(norm);
       mergedFiles.push(file);
       addedFiles.push(file);
     }
   }
 
-  const noteText = body.logNote ?? body.handoffNote;
+  const noteParts = [body.logNote, body.handoffNote].filter(
+    (n): n is string => Boolean(n && n.trim())
+  );
+  const uniqueNoteParts = Array.from(new Set(noteParts.map((n) => n.trim())));
+  const noteText = uniqueNoteParts.length > 0 ? uniqueNoteParts.join(" | ") : undefined;
   let nextHandoffNotes = current.handoffNotes;
   if (noteText) {
     const stamped = `[${ctx.actorId}] ${noteText}`;

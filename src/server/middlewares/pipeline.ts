@@ -23,6 +23,7 @@ export interface RequestContext<
   actorId: string;
   agentName?: string;
   agentRole?: string;
+  autoCreatedAgentId?: string;
   params: Record<string, string>;
   validatedBody: TBody;
   validatedQuery: TQuery;
