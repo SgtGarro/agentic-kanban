@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
@@ -45,17 +46,21 @@ export const POST = withMiddlewares<CreateProjectInput>(
   validateBody(createProjectSchema)
 )(async (_req, ctx) => {
   const body = ctx.validatedBody;
-  let slug = body.slug || slugify(body.name) || `project-${Date.now()}`;
+  const baseSlug = body.slug || slugify(body.name) || `project-${Date.now()}`;
+  let slug = baseSlug;
 
-  // If slug was auto-generated and already exists, append a short suffix
+  // If slug was auto-generated and already exists, append a random unique suffix
   if (!body.slug) {
-    const existing = await db
-      .select({ id: projects.id })
-      .from(projects)
-      .where(eq(projects.slug, slug))
-      .limit(1);
-    if (existing.length > 0) {
-      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.slug, slug))
+        .limit(1);
+      if (existing.length === 0) {
+        break;
+      }
+      slug = `${baseSlug}-${randomUUID().slice(0, 6)}`;
     }
   }
 

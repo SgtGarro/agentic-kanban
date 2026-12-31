@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  ChevronRight,
   Eye,
   Filter,
   FolderGit2,
@@ -25,11 +26,13 @@ import type {
   ProjectDTO,
   TaskDTO,
   TaskPriority,
+  TaskStatus,
 } from "@/types/kanban";
 import {
   extractApiError,
   formatRelativeTime,
   isHeartbeatStale,
+  KANBAN_COLUMNS,
   PRIORITY_META,
 } from "./kanban-ui-utils";
 
@@ -50,12 +53,16 @@ interface AgentStatusBarProps {
   connectionStatus: SSEConnectionStatus;
   filters: BoardFilters;
   onFiltersChange: (next: BoardFilters) => void;
+  searchInputRef: RefObject<HTMLInputElement | null>;
+  highlightedColumn: TaskStatus | null;
+  onFocusColumn: (status: TaskStatus) => void;
   onOpenCreateTask: () => void;
   activityOpen: boolean;
   onToggleActivity: () => void;
   recentEventsCount: number;
   onSelectTask: (taskId: string) => void;
   onRefreshBoard: () => Promise<void>;
+  onModalOpenChange?: (open: boolean) => void;
   onNotify: (toast: {
     type: "success" | "error" | "info";
     title: string;
@@ -73,12 +80,16 @@ export function AgentStatusBar({
   connectionStatus,
   filters,
   onFiltersChange,
+  searchInputRef,
+  highlightedColumn,
+  onFocusColumn,
   onOpenCreateTask,
   activityOpen,
   onToggleActivity,
   recentEventsCount,
   onSelectTask,
   onRefreshBoard,
+  onModalOpenChange,
   onNotify,
 }: AgentStatusBarProps) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -95,11 +106,44 @@ export function AgentStatusBar({
     return () => clearInterval(id);
   }, []);
 
+  // Notify parent when New Project modal toggles so global shortcuts pause
+  useEffect(() => {
+    onModalOpenChange?.(showNewProjectModal);
+  }, [showNewProjectModal, onModalOpenChange]);
+
+  // Close New Project modal on Escape
+  useEffect(() => {
+    if (!showNewProjectModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !creatingProject) {
+        e.preventDefault();
+        setShowNewProjectModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showNewProjectModal, creatingProject]);
+
+  const countsByStatus = useMemo(() => {
+    const counts: Record<TaskStatus, number> = {
+      backlog: 0,
+      ready: 0,
+      in_progress: 0,
+      blocked: 0,
+      review: 0,
+      done: 0,
+    };
+    for (const t of tasks) {
+      counts[t.status] += 1;
+    }
+    return counts;
+  }, [tasks]);
+
   const totalTasks = tasks.length;
-  const doneCount = tasks.filter((t) => t.status === "done").length;
-  const activeCount = tasks.filter((t) => t.status === "in_progress").length;
-  const blockedCount = tasks.filter((t) => t.status === "blocked").length;
-  const reviewCount = tasks.filter((t) => t.status === "review").length;
+  const doneCount = countsByStatus.done;
+  const activeCount = countsByStatus.in_progress;
+  const blockedCount = countsByStatus.blocked;
+  const reviewCount = countsByStatus.review;
   const attentionCount = blockedCount + reviewCount;
   const completionPct =
     totalTasks > 0 ? Math.round((doneCount / totalTasks) * 100) : 0;
@@ -364,9 +408,13 @@ export function AgentStatusBar({
             type="button"
             onClick={onOpenCreateTask}
             className="inline-flex h-8 items-center gap-1.5 rounded-md bg-zinc-100 px-3 text-xs font-semibold text-zinc-950 shadow-sm transition hover:bg-white active:scale-[0.99]"
+            title="Crear nueva tarea (atajo: N)"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-            Nueva Tarea
+            <span>Nueva Tarea</span>
+            <kbd className="ml-0.5 hidden rounded border border-zinc-950/20 bg-zinc-950/10 px-1 py-0.2 font-mono text-[10px] font-semibold text-zinc-700 sm:inline-block">
+              N
+            </kbd>
           </button>
 
           <button
@@ -378,13 +426,28 @@ export function AgentStatusBar({
                 ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
                 : "border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
             )}
-            title="Mostrar u ocultar consola de actividad en vivo"
+            title="Mostrar u ocultar consola de actividad en vivo (atajo: A)"
           >
-            <Terminal className="h-3.5 w-3.5" />
+            <span className="relative flex items-center">
+              <Terminal className="h-3.5 w-3.5" />
+              {connectionStatus === "connected" && !activityOpen && (
+                <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-cyan-400" />
+              )}
+            </span>
             <span className="hidden sm:inline">Actividad</span>
             <span className="rounded bg-zinc-800/90 px-1.5 py-0.2 font-mono text-[10px] text-zinc-300">
               {recentEventsCount}
             </span>
+            <kbd
+              className={cn(
+                "hidden rounded border px-1 py-0.2 font-mono text-[10px] sm:inline-block",
+                activityOpen
+                  ? "border-cyan-400/35 bg-cyan-500/20 text-cyan-200"
+                  : "border-zinc-700/80 bg-zinc-800/80 text-zinc-400"
+              )}
+            >
+              A
+            </kbd>
           </button>
         </div>
       </div>
@@ -528,29 +591,35 @@ export function AgentStatusBar({
         )}
       </div>
 
-      {/* Row 3: Quick Hot Filters */}
+      {/* Row 3: Quick Hot Filters + Interactive Pipeline Stepper */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 bg-zinc-950/80 px-4 py-2 lg:px-5">
         <div className="flex flex-wrap items-center gap-2">
           {/* Search */}
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
             <input
+              ref={searchInputRef}
               type="text"
               value={filters.search}
               onChange={(e) =>
                 onFiltersChange({ ...filters, search: e.target.value })
               }
               placeholder="Buscar KAN-1, título, archivo..."
-              className="h-7 w-56 rounded-md border border-zinc-800 bg-zinc-900/90 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none transition focus:border-cyan-500/60 sm:w-64"
+              className="h-7 w-52 rounded-md border border-zinc-800 bg-zinc-900/90 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none transition focus:border-cyan-500/60 sm:w-60"
             />
-            {filters.search && (
+            {filters.search ? (
               <button
                 type="button"
                 onClick={() => onFiltersChange({ ...filters, search: "" })}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
+                title="Limpiar búsqueda"
               >
                 <X className="h-3 w-3" />
               </button>
+            ) : (
+              <kbd className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700/80 bg-zinc-800/80 px-1.5 py-0.2 font-mono text-[10px] text-zinc-400">
+                /
+              </kbd>
             )}
           </div>
 
@@ -646,18 +715,58 @@ export function AgentStatusBar({
           )}
         </div>
 
-        {/* Compact mobile metrics */}
-        <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-400 xl:hidden">
-          <span className="text-emerald-400">{completionPct}% listo</span>
-          <span>·</span>
-          <span className="text-cyan-400">{activeCount} activas</span>
-          {attentionCount > 0 && (
-            <>
-              <span>·</span>
-              <span className="text-amber-300">{attentionCount} atención</span>
-            </>
-          )}
-        </div>
+        {/* Interactive Pipeline Stepper: 6 Connected Stage Pills */}
+        <nav
+          aria-label="Flujo de etapas Kanban"
+          className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-zinc-800/80 bg-zinc-900/55 p-0.5"
+        >
+          {KANBAN_COLUMNS.map((col, idx) => {
+            const count = countsByStatus[col.id];
+            const isHighlighted = highlightedColumn === col.id;
+            const hasItems = count > 0;
+
+            return (
+              <div key={col.id} className="flex shrink-0 items-center">
+                <button
+                  type="button"
+                  onClick={() => onFocusColumn(col.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition",
+                    isHighlighted
+                      ? "border-cyan-400/60 bg-cyan-500/15 text-cyan-100"
+                      : hasItems
+                      ? cn(
+                          col.stepperActiveClass,
+                          "hover:brightness-110"
+                        )
+                      : "border-transparent text-zinc-500 hover:border-zinc-800 hover:bg-zinc-800/60 hover:text-zinc-300"
+                  )}
+                  title={`Ir y resaltar columna "${col.title}" (${count})`}
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                      col.dotClass,
+                      !hasItems && "opacity-50"
+                    )}
+                  />
+                  <span className="whitespace-nowrap">{col.shortTitle}</span>
+                  <span
+                    className={cn(
+                      "font-mono text-[10px]",
+                      hasItems ? "opacity-90" : "text-zinc-600"
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+                {idx < KANBAN_COLUMNS.length - 1 && (
+                  <ChevronRight className="mx-0.5 h-3 w-3 shrink-0 text-zinc-700" />
+                )}
+              </div>
+            );
+          })}
+        </nav>
       </div>
 
       {/* New Project Modal */}

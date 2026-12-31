@@ -60,13 +60,18 @@ export const POST = withMiddlewares<RegisterAgentInput>(
     })
     .returning();
 
+  const isNewRegistration = !existing || ctx.autoCreatedAgentId === body.id;
+
   const agentDto = serializeAgent(upserted);
 
   emitBoardEvent({
-    type: existing ? "agent:heartbeat" : "agent:registered",
+    type: isNewRegistration ? "agent:registered" : "agent:heartbeat",
     agentId: agentDto.id,
     data: { agent: agentDto },
   });
 
-  return NextResponse.json({ agent: agentDto }, { status: existing ? 200 : 201 });
+  return NextResponse.json(
+    { agent: agentDto },
+    { status: isNewRegistration ? 201 : 200 }
+  );
 });
