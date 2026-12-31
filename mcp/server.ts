@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -285,6 +287,12 @@ export function createKanbanMcpServer(client = new KanbanApiClient()) {
                 .describe(
                   "Existing task codes (e.g. ['KAN-1']) that must be 'done' before this task can be claimed."
                 ),
+              dependsOnTaskIds: z
+                .array(z.string().uuid())
+                .optional()
+                .describe(
+                  "Existing task UUIDs in this project that must be 'done' before this task can be claimed."
+                ),
             })
           )
           .min(1)
@@ -441,6 +449,18 @@ export function createKanbanMcpServer(client = new KanbanApiClient()) {
           .optional()
           .default(true)
           .describe("Completion state for the specified criterion (defaults to true)."),
+        criteriaUpdates: z
+          .array(
+            z.object({
+              id: z.string().min(1).optional(),
+              index: z.number().int().min(0).optional(),
+              done: z.boolean(),
+            })
+          )
+          .optional()
+          .describe(
+            "Batch update multiple acceptance criteria in a single call by id or 0-based index."
+          ),
         filesTouched: z
           .array(z.string().min(1))
           .optional()
@@ -463,6 +483,7 @@ export function createKanbanMcpServer(client = new KanbanApiClient()) {
       criterionId,
       criterionIndex,
       done,
+      criteriaUpdates,
       filesTouched,
       logNote,
       handoffNote,
@@ -474,6 +495,7 @@ export function createKanbanMcpServer(client = new KanbanApiClient()) {
             criterionId,
             criterionIndex,
             done,
+            criteriaUpdates,
             filesTouched,
             logNote,
             handoffNote,
@@ -668,7 +690,22 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error("[agent-kanban-mcp] Fatal startup error:", err);
-  process.exit(1);
-});
+function isDirectExecution(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return (
+      path.resolve(entry).toLowerCase() ===
+      path.resolve(fileURLToPath(import.meta.url)).toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectExecution()) {
+  main().catch((err) => {
+    console.error("[agent-kanban-mcp] Fatal startup error:", err);
+    process.exit(1);
+  });
+}
